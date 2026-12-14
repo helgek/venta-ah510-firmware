@@ -8,6 +8,8 @@ The supplied `venta.bin` was examined locally and was **not uploaded to this pub
 
 The triage step now parses the partition table, validates the application image checksum and creates an ELF32/Xtensa executable from the app0 segments. It deliberately does not export or print NVS, EEPROM or SPIFFS contents.
 
+A first strings-only pass over the app partition finds an embedded web UI titled **Venta LWx5**, Wi-Fi configuration and firmware-update pages, and API route strings including `/api/data`, `/api/wifi`, `/api/btn`, `/api/upd`, `/api/telemetry`, `/api/update`, `/api/wifi_scan`, `/api/firmware`, `/api/wifi_credentials` and `/api/cloud_settings`. Azure IoT/MQTT-related library strings are also present. These are leads from embedded strings, not yet proof that every endpoint or cloud feature is active at runtime; call-graph/decompilation work is needed to confirm behavior.
+
 ## Branch layout
 
 - `Dockerfile` — Ubuntu 24.04, Java 21, Ghidra 11.3.1 and Python analyzer environment.
