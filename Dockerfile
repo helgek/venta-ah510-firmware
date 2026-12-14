@@ -1,4 +1,4 @@
-# Ubuntu 24.04 + Ghidra 11.3.1 + Java 21 + ESP32/Xtensa + OpenAI agent
+# Ubuntu 24.04 + Ghidra 12.1.2 + Java 21 + ESP32/Xtensa + OpenAI agent
 FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -13,19 +13,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libxrender1 libxtst6 libxi6 libxext6 libfreetype6 \
     && rm -rf /var/lib/apt/lists/*
 
-# Official Ghidra 11.3.1 release. Verify checksum before extraction.
-ARG GHIDRA_ARCHIVE=ghidra_11.3.1_PUBLIC_20250219.zip
-ARG GHIDRA_SHA256=bcda0a9de8993444766cc255964c65c042b291ddaf6c50d654e316e442b441fa
-RUN curl -fsSL "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_11.3.1_build/${GHIDRA_ARCHIVE}" -o /tmp/ghidra.zip \
+# Official Ghidra 12.1.2 release. Verify checksum before extraction.
+ARG GHIDRA_ARCHIVE=ghidra_12.1.2_PUBLIC_20260605.zip
+ARG GHIDRA_SHA256=b62e81a0390618466c019c60d8c2f796ced2509c4c1aea4a37644a77272cf99d
+RUN curl -fsSL "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.1.2_build/${GHIDRA_ARCHIVE}" -o /tmp/ghidra.zip \
     && echo "${GHIDRA_SHA256}  /tmp/ghidra.zip" | sha256sum -c - \
     && unzip -q /tmp/ghidra.zip -d /opt \
-    && mv /opt/ghidra_11.3.1_PUBLIC /opt/ghidra \
+    && mv /opt/ghidra_12.1.2_PUBLIC /opt/ghidra \
     && rm -f /tmp/ghidra.zip
 
 RUN python3 -m venv /opt/venv \
     && /opt/venv/bin/pip install --no-cache-dir --upgrade pip setuptools wheel \
     && /opt/venv/bin/pip install --no-cache-dir \
-       pyghidra pyghidra-mcp esptool
+       pyghidra==3.2.0 pyghidra-mcp==0.3.0 esptool==5.7.0 mcp==2.3.0
 
 COPY requirements-agent.txt /tmp/requirements-agent.txt
 RUN /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements-agent.txt \
