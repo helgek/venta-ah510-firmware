@@ -64,7 +64,7 @@ jobs:
             -v "$GITHUB_WORKSPACE:/workspace" \
             esp32-openai-analyzer -lc '
               set -euo pipefail
-              /workspace/scripts/triage.sh "$FIRMWARE_FILE"
+              bash /workspace/scripts/triage.sh "$FIRMWARE_FILE"
               /opt/venv/bin/python /workspace/scripts/openai_agent.py
               tar -czf /workspace/output/ghidra_project.tar.gz \
                 -C /workspace/output ghidra_proj
