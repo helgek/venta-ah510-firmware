@@ -4,7 +4,7 @@ import asyncio, hashlib, json, os, subprocess, sys, time
 from pathlib import Path
 from openai import AsyncOpenAI
 from mcp import ClientSession
-from mcp.client.streamable_http import streamablehttp_client
+from mcp.client.streamable_http import streamable_http_client
 
 OUT = Path(os.getenv("WORKSPACE", "/workspace")) / "output"
 ELF = Path(os.getenv("APP_ELF", str(OUT / "app.elf")))
@@ -102,7 +102,7 @@ async def main():
   for attempt in range(90):
    if server.poll() is not None: raise RuntimeError("pyghidra-mcp exited; inspect output/pyghidra-mcp.log")
    try:
-    session_ctx=streamablehttp_client(URL)
+    session_ctx=streamable_http_client(URL)
     streams=await session_ctx.__aenter__()
     session=ClientSession(streams[0],streams[1])
     await session.__aenter__()
