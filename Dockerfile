@@ -25,8 +25,7 @@ RUN curl -fsSL "https://github.com/NationalSecurityAgency/ghidra/releases/downlo
 RUN python3 -m venv /opt/venv \
     && /opt/venv/bin/pip install --no-cache-dir --upgrade pip setuptools wheel \
     && /opt/venv/bin/pip install --no-cache-dir \
-       pyghidra pyghidra-mcp esptool \
-    
+       pyghidra pyghidra-mcp esptool
 
 COPY requirements-agent.txt /tmp/requirements-agent.txt
 RUN /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements-agent.txt \
