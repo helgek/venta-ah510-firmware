@@ -80,6 +80,7 @@ jobs:
             output/ANALYSIS.md
             output/agent_final_message.md
             output/agent_state.json
+            output/firmware_manifest.json
             output/pyghidra-mcp.log
             output/extracted/
             output/app.elf
