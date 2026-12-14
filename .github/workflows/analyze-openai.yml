@@ -32,6 +32,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p input
           FILE="$(find input -type f -name '*.bin' -print -quit)"
           if [[ -z "$FILE" ]]; then
             echo "No .bin file found under input/." >&2
