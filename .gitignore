@@ -1,0 +1,9 @@
+# Generated analysis output and local Ghidra project
+/output/
+/ghidra_proj/
+*.gpr
+*.rep/
+*.lock
+*.elf
+__pycache__/
+*.py[cod]
