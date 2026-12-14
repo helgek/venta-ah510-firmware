@@ -95,69 +95,71 @@ async def main():
  (OUT/"ANALYSIS.md").write_text("# ESP32 firmware analysis\n\nELF: "+ELF.name+"\nSHA-256: "+fw_hash+"\nModel: "+MODEL+"\n",encoding="utf-8")
  cmd=["/opt/venv/bin/pyghidra-mcp","--transport","streamable-http","--host","127.0.0.1","--port","8000","--project-path",str(PROJECT),str(ELF)]
  log=(OUT/"pyghidra-mcp.log").open("w",encoding="utf-8")
- server=subprocess.Popen(cmd,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+ server_env=os.environ.copy()
+ server_env.pop("OPENAI_API_KEY",None)
+ server=subprocess.Popen(cmd,stdout=log,stderr=subprocess.STDOUT,start_new_session=True,env=server_env)
  started=time.monotonic()
  try:
-  session_ctx=None
-  for attempt in range(90):
-   if server.poll() is not None: raise RuntimeError("pyghidra-mcp exited; inspect output/pyghidra-mcp.log")
+  # Wait for the actual listening socket before entering MCP's async context.
+  # Repeated manual __aenter__/__aexit__ on failed AnyIO scopes is unsafe.
+  deadline=time.monotonic()+int(os.getenv("MCP_STARTUP_TIMEOUT_SECONDS","600"))
+  print("Waiting for Ghidra MCP server...",flush=True)
+  while True:
+   code=server.poll()
+   if code is not None:
+    raise RuntimeError(f"pyghidra-mcp exited with code {code}; inspect output/pyghidra-mcp.log")
+   if time.monotonic()>=deadline:
+    raise RuntimeError("MCP startup timed out; inspect output/pyghidra-mcp.log")
    try:
-    session_ctx=streamable_http_client(URL)
-    streams=await session_ctx.__aenter__()
-    session=ClientSession(streams[0],streams[1])
-    await session.__aenter__()
-    await session.initialize()
+    _,writer=await asyncio.wait_for(asyncio.open_connection("127.0.0.1",8000),timeout=2)
+    writer.close()
+    await writer.wait_closed()
     break
-   except Exception:
-    if session_ctx:
-     try: await session_ctx.__aexit__(None,None,None)
-     except Exception: pass
-     session_ctx=None
-    if attempt==89: raise RuntimeError("MCP startup timed out")
+   except (OSError,TimeoutError):
     await asyncio.sleep(2)
-  else: raise RuntimeError("MCP startup timed out")
-  try:
-   discovered=await session.list_tools()
-   tools=[{"type":"function","name":t.name,"description":(t.description or t.name)[:1000],
-    "parameters":t.inputSchema or {"type":"object","properties":{},"additionalProperties":True}}
-    for t in discovered.tools if t.name in ALLOWED]
-   if not tools: raise RuntimeError("No allowlisted Ghidra tools; check pyghidra-mcp version")
-   tools += local_tool_specs()
-   client=AsyncOpenAI(timeout=180,max_retries=4)
-   previous=None
-   items="Begin a thorough autonomous ESP32 firmware analysis. Verify imported binary and metadata first."
-   calls_total=0
-   for turn in range(MAX_TURNS):
-    if time.monotonic()-started>MAX_SECONDS: raise TimeoutError("Agent runtime budget exhausted")
-    req={"model":MODEL,"reasoning":{"effort":EFFORT},"instructions":INSTRUCTIONS+"\nELF SHA-256: "+fw_hash,
-     "tools":tools,"input":items,"store":True}
-    if previous: req["previous_response_id"]=previous
-    response=await client.responses.create(**req)
-    previous=response.id
-    (OUT/"agent_state.json").write_text(json.dumps({"firmware_sha256":fw_hash,"response_id":previous,
-     "model":MODEL,"turn":turn+1,"tool_calls":calls_total},indent=2),encoding="utf-8")
-    calls=[x for x in response.output if getattr(x,"type",None)=="function_call"]
-    if not calls:
-     (OUT/"agent_final_message.md").write_text(response.output_text or "",encoding="utf-8")
-     break
-    outputs=[]
-    for call in calls:
-     calls_total+=1
-     if calls_total>MAX_CALLS: raise RuntimeError("Maximum tool-call budget reached")
-     try:
-      args=json.loads(call.arguments or "{}")
-      if call.name in ("record_finding","write_final_report"): value=run_local(call.name,args); rendered=json.dumps(value)
-      elif call.name in ALLOWED: rendered=render_tool_result(await session.call_tool(call.name,args))
-      else: rendered="TOOL_ERROR: operation not allowlisted"
-     except Exception as exc: rendered="TOOL_ERROR: "+type(exc).__name__+": "+str(exc)
-     outputs.append({"type":"function_call_output","call_id":call.call_id,"output":rendered})
-    items=outputs
-   else: raise RuntimeError("Maximum model turns reached")
-   if not (OUT/"FINAL_REPORT.md").is_file(): raise RuntimeError("Agent ended without FINAL_REPORT.md")
-   print("Analysis complete. Ghidra tool calls:",calls_total)
-  finally:
-   await session.__aexit__(None,None,None)
-   await session_ctx.__aexit__(None,None,None)
+  print("MCP port is listening; initializing session.",flush=True)
+  async with streamable_http_client(URL) as streams:
+   async with ClientSession(streams[0],streams[1]) as session:
+    await session.initialize()
+    print("Ghidra MCP session initialized.",flush=True)
+    discovered=await session.list_tools()
+    tools=[{"type":"function","name":t.name,"description":(t.description or t.name)[:1000],
+     "parameters":t.inputSchema or {"type":"object","properties":{},"additionalProperties":True}}
+     for t in discovered.tools if t.name in ALLOWED]
+    if not tools: raise RuntimeError("No allowlisted Ghidra tools; check pyghidra-mcp version")
+    tools += local_tool_specs()
+    client=AsyncOpenAI(timeout=180,max_retries=4)
+    previous=None
+    items="Begin a thorough autonomous ESP32 firmware analysis. Verify imported binary and metadata first."
+    calls_total=0
+    for turn in range(MAX_TURNS):
+     if time.monotonic()-started>MAX_SECONDS: raise TimeoutError("Agent runtime budget exhausted")
+     req={"model":MODEL,"reasoning":{"effort":EFFORT},"instructions":INSTRUCTIONS+"\nELF SHA-256: "+fw_hash,
+      "tools":tools,"input":items,"store":True}
+     if previous: req["previous_response_id"]=previous
+     response=await client.responses.create(**req)
+     previous=response.id
+     (OUT/"agent_state.json").write_text(json.dumps({"firmware_sha256":fw_hash,"response_id":previous,
+      "model":MODEL,"turn":turn+1,"tool_calls":calls_total},indent=2),encoding="utf-8")
+     calls=[x for x in response.output if getattr(x,"type",None)=="function_call"]
+     if not calls:
+      (OUT/"agent_final_message.md").write_text(response.output_text or "",encoding="utf-8")
+      break
+     outputs=[]
+     for call in calls:
+      calls_total+=1
+      if calls_total>MAX_CALLS: raise RuntimeError("Maximum tool-call budget reached")
+      try:
+       args=json.loads(call.arguments or "{}")
+       if call.name in ("record_finding","write_final_report"): value=run_local(call.name,args); rendered=json.dumps(value)
+       elif call.name in ALLOWED: rendered=render_tool_result(await session.call_tool(call.name,args))
+       else: rendered="TOOL_ERROR: operation not allowlisted"
+      except Exception as exc: rendered="TOOL_ERROR: "+type(exc).__name__+": "+str(exc)
+      outputs.append({"type":"function_call_output","call_id":call.call_id,"output":rendered})
+     items=outputs
+    else: raise RuntimeError("Maximum model turns reached")
+    if not (OUT/"FINAL_REPORT.md").is_file(): raise RuntimeError("Agent ended without FINAL_REPORT.md")
+    print("Analysis complete. Ghidra tool calls:",calls_total)
  finally:
   if server.poll() is None:
    server.terminate()
