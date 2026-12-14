@@ -24,8 +24,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
-      - name: Checkout
+      - name: Checkout analyzer
         uses: actions/checkout@v4
+
+      # Firmware stays in a separate private repository. Configure the repository
+      # name in Actions variable FIRMWARE_REPOSITORY and a read-only token in
+      # Actions secret FIRMWARE_REPO_TOKEN.
+      - name: Checkout private firmware
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.FIRMWARE_REPOSITORY }}
+          token: ${{ secrets.FIRMWARE_REPO_TOKEN }}
+          path: private-firmware
+          persist-credentials: false
 
       - name: Locate firmware
         id: firmware
@@ -33,13 +44,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p input
-          FILE="$(find input -type f -name '*.bin' -print -quit)"
+          FILE="$(find private-firmware -type f -name '*.bin' -print -quit)"
           if [[ -z "$FILE" ]]; then
-            echo "No .bin file found under input/." >&2
+            echo "No .bin file found in the private firmware repository." >&2
             exit 1
           fi
-          echo "file=$FILE" >> "$GITHUB_OUTPUT"
-          echo "Selected firmware: $FILE"
+          cp "$FILE" input/firmware.bin
+          echo "file=input/firmware.bin" >> "$GITHUB_OUTPUT"
+          echo "Private firmware copied into ephemeral runner workspace."
 
       - name: Build analyzer image
         run: docker build -t esp32-openai-analyzer .
