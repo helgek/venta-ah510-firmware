@@ -93,7 +93,7 @@ async def main():
  OUT.mkdir(parents=True,exist_ok=True)
  fw_hash=digest(ELF)
  (OUT/"ANALYSIS.md").write_text("# ESP32 firmware analysis\n\nELF: "+ELF.name+"\nSHA-256: "+fw_hash+"\nModel: "+MODEL+"\n",encoding="utf-8")
- cmd=["/opt/venv/bin/pyghidra-mcp","--transport","streamable-http","--host","127.0.0.1","--port","8000","--project-path",str(PROJECT),"--project-name","esp32_firmware",str(ELF)]
+ cmd=["/opt/venv/bin/pyghidra-mcp","--transport","streamable-http","--host","127.0.0.1","--port","8000","--project-path",str(PROJECT),str(ELF)]
  log=(OUT/"pyghidra-mcp.log").open("w",encoding="utf-8")
  server=subprocess.Popen(cmd,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
  started=time.monotonic()
