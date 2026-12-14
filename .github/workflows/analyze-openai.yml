@@ -1,0 +1,88 @@
+name: ESP32 Firmware Reverse Engineering (OpenAI)
+
+on:
+  push:
+    paths:
+      - "input/**/*.bin"
+      - "input/*.bin"
+      - "Dockerfile"
+      - "Dockerfile.additions"
+      - "scripts/**"
+      - "requirements-agent.txt"
+      - ".github/workflows/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: esp32-analysis-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Locate firmware
+        id: firmware
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE="$(find input -type f -name '*.bin' -print -quit)"
+          if [[ -z "$FILE" ]]; then
+            echo "No .bin file found under input/." >&2
+            exit 1
+          fi
+          echo "file=$FILE" >> "$GITHUB_OUTPUT"
+          echo "Selected firmware: $FILE"
+
+      - name: Build analyzer image
+        run: docker build -t esp32-openai-analyzer .
+
+      - name: Run triage and autonomous analysis
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'gpt-6.3-astra' }}
+          OPENAI_REASONING_EFFORT: ${{ vars.OPENAI_REASONING_EFFORT || 'max' }}
+          FIRMWARE_FILE: ${{ steps.firmware.outputs.file }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          docker run --rm \
+            --entrypoint /bin/bash \
+            --memory=12g \
+            --cpus=4 \
+            -e OPENAI_API_KEY \
+            -e OPENAI_MODEL \
+            -e OPENAI_REASONING_EFFORT \
+            -e FIRMWARE_FILE \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            esp32-openai-analyzer -lc '
+              set -euo pipefail
+              /workspace/scripts/triage.sh "$FIRMWARE_FILE"
+              /opt/venv/bin/python /workspace/scripts/openai_agent.py
+              tar -czf /workspace/output/ghidra_project.tar.gz \
+                -C /workspace/output ghidra_proj
+            '
+
+      - name: Upload analysis artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: esp32-analysis-${{ github.run_number }}
+          path: |
+            output/FINAL_REPORT.md
+            output/ANALYSIS.md
+            output/agent_final_message.md
+            output/agent_state.json
+            output/pyghidra-mcp.log
+            output/extracted/
+            output/app.elf
+            output/ghidra_project.tar.gz
+          if-no-files-found: warn
+          retention-days: 30
