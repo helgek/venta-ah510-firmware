@@ -81,11 +81,11 @@ def run_local(name,args):
  raise ValueError("Unknown local tool")
 
 def render_tool_result(result):
- if getattr(result,"structuredContent",None) is not None: value=result.structuredContent
+ if getattr(result,"structured_content",None) is not None: value=result.structured_content
  else: value="\n".join(getattr(x,"text",str(x)) for x in (getattr(result,"content",None) or []))
  if not isinstance(value,str): value=json.dumps(value,ensure_ascii=False,default=str)
  if len(value)>MAX_OUTPUT: value=value[:MAX_OUTPUT]+"\n...[truncated]"
- return ("TOOL_ERROR: " if getattr(result,"isError",False) else "")+value
+ return ("TOOL_ERROR: " if getattr(result,"is_error",False) else "")+value
 
 async def main():
  if not os.getenv("OPENAI_API_KEY"): raise RuntimeError("OPENAI_API_KEY is missing")
@@ -124,9 +124,10 @@ async def main():
     print("Ghidra MCP session initialized.",flush=True)
     discovered=await session.list_tools()
     tools=[{"type":"function","name":t.name,"description":(t.description or t.name)[:1000],
-     "parameters":t.inputSchema or {"type":"object","properties":{},"additionalProperties":True}}
+     "strict":False,"parameters":t.input_schema or {"type":"object","properties":{},"additionalProperties":True}}
      for t in discovered.tools if t.name in ALLOWED]
     if not tools: raise RuntimeError("No allowlisted Ghidra tools; check pyghidra-mcp version")
+    print("Available Ghidra tools:", ", ".join(t["name"] for t in tools),flush=True)
     tools += local_tool_specs()
     client=AsyncOpenAI(timeout=180,max_retries=4)
     previous=None
@@ -137,6 +138,7 @@ async def main():
      req={"model":MODEL,"reasoning":{"effort":EFFORT},"instructions":INSTRUCTIONS+"\nELF SHA-256: "+fw_hash,
       "tools":tools,"input":items,"store":True}
      if previous: req["previous_response_id"]=previous
+     print(f"Model turn {turn+1}; tool calls so far: {calls_total}",flush=True)
      response=await client.responses.create(**req)
      previous=response.id
      (OUT/"agent_state.json").write_text(json.dumps({"firmware_sha256":fw_hash,"response_id":previous,
