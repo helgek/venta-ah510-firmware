@@ -1,0 +1,8 @@
+# Add after creating /opt/venv in the existing Ubuntu 24.04 analyzer image.
+# The base image must already contain Python, Java 21, Ghidra, pyghidra,
+# pyghidra-mcp, esptool and the ESP32 image parsing utilities.
+COPY requirements-agent.txt /tmp/requirements-agent.txt
+RUN /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements-agent.txt
+
+# The workflow mounts this repository at /workspace and invokes the
+# triage script and OpenAI controller explicitly.
