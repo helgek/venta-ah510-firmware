@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# BLOCKING TEMPLATE: replace with validated Venta AH510 ESP32 extraction.
-# Must create /workspace/output/app.elf from the firmware image.
+# Converts the full Venta ESP32 flash dump into an ELF without exporting NVS.
 set -euo pipefail
-FIRMWARE_REL="${1:?Usage: triage.sh input/firmware.bin}"
+FIRMWARE_REL="${1:?Usage: triage.sh input/venta.bin}"
 FIRMWARE="/workspace/${FIRMWARE_REL}"
 OUT="/workspace/output"
 mkdir -p "$OUT/extracted"
 test -s "$FIRMWARE" || { echo "Firmware not found: $FIRMWARE" >&2; exit 1; }
-echo "TODO: implement and validate ESP32 image/partition extraction for this device." >&2
-echo "A raw .bin is not an ELF; no Ghidra analysis will be started without app.elf." >&2
-exit 2
+/opt/venv/bin/python /workspace/scripts/esp32_flash_to_elf.py \
+  "$FIRMWARE" --partition app0 \
+  --elf "$OUT/app.elf" --manifest "$OUT/firmware_manifest.json"
+test -s "$OUT/app.elf"
